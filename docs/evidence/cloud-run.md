@@ -71,9 +71,18 @@ Format of a filled slot: `2026-11-0x — cloud-run/<file> — <one-line observat
 - [x] **AC13 Local first** — CI `lint` and `test` green on the deployed commit; `make test` needs no
   cloud. Evidence: 2026-11-28 — `lint` and `test` green in CI run 46054769023 on `90a90c0`; CI has
   no cloud credentials (the repository and both environments hold no secret).
-- [ ] **AC14 Cost** — Azure cost analysis ≤ $10 on day 0 and day 2 (step 17); resource listing empty
+- [x] **AC14 Cost** — Azure cost analysis ≤ $10 on day 0 and day 2 (step 17); resource listing empty
   after teardown (step 16); subscription cancelled; Microsoft 365 recurring billing off (steps 1.2,
-  18). Evidence:
+  18). Evidence: 2026-11-28 — Cost analysis for November 2026: total
+  < $0.01, average < $0.01 per day, the only cost line `rg-clinic-chain-sources`; the 12-minute F2
+  does not show yet (cloud-run/cost-analysis-day0.png). Teardown: `az resource list` and
+  `az group list` empty, no Fabric workspace, connection or deployment pipeline left, Entra app,
+  groups and test users deleted, Fabric trial cancelled (cloud-run/teardown-resources.txt,
+  cloud-run/fabric-trial-cancelled.png). Microsoft 365 Business Basic: recurring billing off,
+  expires 2026-12-23 (screenshot kept off the public repository). Two deviations, the owner's
+  decision: the Azure subscription is kept for another project (it holds no resource), and the
+  day-2 cost check is skipped (the F2 meter is about $0.08 for 12 minutes at the $9.12-per-day
+  rate quoted in the runbook).
 - [ ] **AC15 Documentation** — README screenshots placed (step 15); ADRs 0001–0006 present; link
   check green (`tests/test_doc_links.py`). Evidence:
 
@@ -94,7 +103,9 @@ Format of a filled slot: `2026-11-0x — cloud-run/<file> — <one-line observat
   Evidence: 2026-11-28 — created about 15:31 UTC, `2 added`; destroyed by 15:43 UTC, `2 destroyed`;
   `az resource list` for Fabric capacities empty. Assigned to no workspace. cloud-run/f2-created.png,
   cloud-run/f2-destroy.txt.
-- [ ] Whether the Azure free credit covered the F2 meter (step 17, credits page). Evidence:
+- [x] Whether the Azure free credit covered the F2 meter (step 17, credits page). Evidence:
+  2026-11-28 — not determined: the free account showed no credits page, and the day-2 check was
+  skipped. The F2 apply itself succeeded on the free subscription (step 14).
 
 ### PLAN-U19 Deployment
 
