@@ -1,0 +1,34 @@
+Teardown checks, 2026-11-28 (runbook step 16), run with the owner's az login before `az logout`.
+
+terraform destroy (owner, infra container):
+  Azure sources destroyed: storage account and containers, SQL server and clinic_billing database,
+  firewall rules, role assignment, resource group rg-clinic-chain-sources.
+  Fabric: four items failed with "Delete operation ... UnknownError" (lh_bronze and eh_beds in Test
+  and Prod; es_adt still referenced eh_beds in Test). The three workspaces were then deleted through
+  the Fabric REST API (DELETE /v1/workspaces/{id}, HTTP 200 each), with every item in them.
+  A second destroy removed the workspaces from state; the four child items could no longer be read
+  (Unauthorized), so the stale state file was moved out of infra/.
+
+Fabric REST, after deletion:
+  GET /v1/workspaces            -> only "My workspace" (personal)
+  GET /v1/deploymentPipelines   -> {"value":[]}  (clinic-chain-promotion deleted by the owner)
+  GET /v1/connections           -> 0 (SQL, Blob, GitHub, SharePoint, Lakehouse, OneLake OAuth and
+                                     CapacityMetricsCES deleted; Capacity Metrics workspace deleted)
+
+Azure CLI:
+  az resource list --query "length(@)"   -> 0
+  az group list --query "length(@)"      -> 0
+
+Entra (az ad):
+  app clinic-chain-deployer deleted
+  groups clinic_chain_analysts, clinic_chain_clinic_users, clinic_chain_phi_readers,
+         clinic_chain_deployers deleted
+  users analyst@, clinic.boston@, phi.reader@ deleted
+  az ad app list --display-name clinic-chain-deployer -> 0
+
+GitHub:
+  environments Test and Prod deleted (total_count 0)
+
+Fabric trial: cancelled by the owner ("Successfully cancelled", fabric-trial-cancelled.png).
+Azure subscription: kept by the owner for another project; it holds no resource (above).
+Docker volume fabric-clinic-chain-azure_azure-config: removed after az logout.
