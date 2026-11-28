@@ -83,8 +83,10 @@ Format of a filled slot: `2026-11-0x — cloud-run/<file> — <one-line observat
   decision: the Azure subscription is kept for another project (it holds no resource), and the
   day-2 cost check is skipped (the F2 meter is about $0.08 for 12 minutes at the $9.12-per-day
   rate quoted in the runbook).
-- [ ] **AC15 Documentation** — README screenshots placed (step 15); ADRs 0001–0006 present; link
-  check green (`tests/test_doc_links.py`). Evidence:
+- [x] **AC15 Documentation** — README screenshots placed (step 15); ADRs 0001–0006 present; link
+  check green (`tests/test_doc_links.py`). Evidence: 2026-11-29 — README has the video walkthrough,
+  the architecture diagram, the results table and the five `readme-*.png` screenshots; ADRs
+  0001–0006 in `docs/adr/`; `tests/test_doc_links.py` green in CI on the U21 pull request.
 
 ## Unit plans: what U20 must verify
 

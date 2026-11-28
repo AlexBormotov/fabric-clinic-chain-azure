@@ -5,9 +5,98 @@ batch (FHIR, Azure SQL, CSV, Excel) through a Lakehouse and Warehouse into a Dir
 model, plus ADT events streamed through Eventstream into Eventhouse with Activator alerts.
 All patient data is synthetic (Synthea).
 
-**Status:** every local unit has landed (U01–U19); the single cloud run (U20,
-[`docs/runbook-cloud.md`](docs/runbook-cloud.md)) and the final documentation (U21) remain. Scope and
-work units: [`intent.md`](intent.md), [`spec.md`](spec.md).
+**Status:** complete. Every unit (U01–U21) has landed, the cloud run is done and torn down, and
+each acceptance criterion has evidence in [`docs/evidence/cloud-run.md`](docs/evidence/cloud-run.md).
+Scope and work units: [`intent.md`](intent.md), [`spec.md`](spec.md).
+
+## Video walkthrough (AI voiceover, generated with ElevenLabs)
+
+The narration is a synthetic ElevenLabs voice reading the author's script. The voice is not the
+author's.
+
+https://github.com/user-attachments/assets/d4ce576f-c46d-42f1-8db8-a19f12f315d1
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph sources["Sources (synthetic)"]
+    fhir["FHIR JSON<br/>Blob Storage"]
+    billing["Billing<br/>Azure SQL"]
+    lab["Lab CSV<br/>Blob Storage"]
+    xlsx["Beds, rosters<br/>Excel on SharePoint"]
+    adt["ADT events<br/>replay, 50/s"]
+  end
+  subgraph batch["Batch: pl_land_sources"]
+    df["df_sharepoint<br/>Dataflow Gen2"]
+    bronze["lh_bronze<br/>PySpark"]
+    silver["lh_silver<br/>PySpark, MPI, SCD2"]
+    soda["nb_quality<br/>Soda, 48 checks"]
+    gold["wh_gold<br/>T-SQL star schema"]
+  end
+  subgraph rt["Real time"]
+    es["Eventstream"]
+    eh["Eventhouse<br/>kqldb_beds"]
+    rtd["Real-Time Dashboard<br/>live bed map"]
+    act["Activator<br/>above 90%"]
+  end
+  fhir --> bronze
+  billing --> bronze
+  lab --> bronze
+  xlsx --> df --> bronze
+  bronze --> silver --> gold --> sm["Direct Lake model<br/>RLS by clinic"] --> rpt["Power BI report"]
+  silver --> soda
+  adt --> es --> eh --> rtd
+  eh --> act --> teams["Microsoft Teams"]
+  silver -. bed list .-> eh
+```
+
+Terraform creates the workspaces (Dev, Test, Prod), the Azure SQL database and the storage. Dev is
+synced with GitHub; GitHub Actions deploys to Test and Prod with `fabric-cicd`, signed in through
+OIDC, so no secret is stored anywhere.
+
+![Test workspace with the deployed Fabric items](docs/evidence/cloud-run/readme-architecture-workspace.png)
+
+## Results of the cloud run
+
+Measured on 2026-11-27 and 2026-11-28 on the Fabric trial (F4) in Sweden Central. Details and every
+screenshot: [`docs/evidence/cloud-run.md`](docs/evidence/cloud-run.md).
+
+| Area | Result | Evidence |
+|---|---|---|
+| Batch path | `pl_land_sources` lands five sources and builds Bronze, Silver and Gold, all green in 11 min | [`gold-row-counts.csv`](docs/evidence/cloud-run/gold-row-counts.csv) |
+| Patient matching | precision 1.0, recall 0.9998 over 33,396 records, against the generator's ground truth | [`mpi.json`](docs/evidence/mpi.json) |
+| Metrics | Gold equals an independent pandas reference; largest difference 1.8e-8 | [`gold-metric-summary.csv`](docs/evidence/cloud-run/gold-metric-summary.csv) |
+| Data quality | 48 Soda checks pass on Silver; the run fails on any broken check | [ADR 0003](docs/adr/0003-soda-on-runtime-2.md) |
+| Real time | 13,125 events (656 late, 394 duplicates) at 49.5 events/s, all in Eventhouse; event to Eventhouse 0.7–0.8 s | [`replay-summary.json`](docs/evidence/cloud-run/replay-summary.json), [`latency.csv`](docs/evidence/cloud-run/latency.csv) |
+| Alert | Activator fired once when a ward crossed 90% and sent a Teams message | [`activator-history.png`](docs/evidence/cloud-run/activator-history.png) |
+| PHI | analyst sees masks and is denied PHI columns; PHI reader sees clear values; a clinic manager sees only their clinic | [`phi-rls.md`](docs/evidence/cloud-run/phi-rls.md) |
+| Direct Lake | a SQL security policy makes Direct Lake fall back to DirectQuery | [`fallback.md`](docs/evidence/cloud-run/fallback.md) |
+| Capacity | peak 76.5% of F4, nothing throttled or rejected; an idle Eventhouse uses about 31% of F4 | [`capacity.md`](docs/evidence/cloud-run/capacity.md) |
+| Delivery | Actions deploys to Test and Prod through OIDC; one deployment pipeline promotion; a paid F2 created and destroyed by Terraform in 12 min | [`terraform-apply.txt`](docs/evidence/cloud-run/terraform-apply.txt), [`f2-destroy.txt`](docs/evidence/cloud-run/f2-destroy.txt) |
+| Cost | Azure cost analysis below $0.01 for the run, against a $10 budget | [`cost-analysis-day0.png`](docs/evidence/cloud-run/cost-analysis-day0.png) |
+
+Not done: the OneLake security check for a ReadAll-only user (runbook step 12.3), because the test
+users had no workspace on a capacity. The Teams alert went to a chat, not a channel: the channel
+picker failed.
+
+### Screenshots
+
+The batch pipeline, all activities green:
+
+![pl_land_sources run in the Test workspace](docs/evidence/cloud-run/readme-pipeline.png)
+
+The Power BI report on the Direct Lake model:
+
+![Power BI report page](docs/evidence/cloud-run/readme-report.png)
+
+The live bed map during the replay:
+
+![Real-Time Dashboard with ward occupancy and bed states](docs/evidence/cloud-run/readme-live-map.png)
+
+The occupancy alert in Teams:
+
+![Activator message in Microsoft Teams](docs/evidence/cloud-run/readme-teams-alert.png)
 
 ## Run it locally
 
@@ -360,8 +449,9 @@ How U20 measures event-to-dashboard latency: [`docs/runbook-cloud.md`](docs/runb
 [`docs/runbook-cloud.md`](docs/runbook-cloud.md) is the owner's step-by-step for the single cloud
 run (U20): accounts, Terraform, deploy, pipelines, replay, latency, alert, the Direct Lake fallback
 experiment, PHI checks, capacity metrics, the F2 proof, teardown and the cost check. It opens with
-the cost table and marks every step that can spend money or keeps billing. Results go into
-[`docs/evidence/cloud-run.md`](docs/evidence/cloud-run.md). Where the data lives:
+the cost table and marks every step that can spend money or keeps billing. The run took place on
+2026-11-24 … 2026-11-28; results are in [`docs/evidence/cloud-run.md`](docs/evidence/cloud-run.md),
+summarized in [Results of the cloud run](#results-of-the-cloud-run). Where the data lives:
 [ADR 0006](docs/adr/0006-data-residency.md).
 
 `scripts/load_stand.py --sql-server … --blob-endpoint …` loads the Azure sources with the owner's
