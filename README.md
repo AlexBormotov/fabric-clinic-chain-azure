@@ -193,6 +193,11 @@ Locally `make bronze` stands in for the pipeline and the Dataflow, then imports 
 notebook file on Spark 4.1 + Delta 4.2 (Fabric Runtime 2.0). Bronze lands in
 `data/lh_bronze/Tables/`.
 
+Bronze in the cloud run: one Delta table per source, with `_run_id` and `_source_file` after the
+source columns:
+
+![lh_bronze tables and the billing_claim preview](docs/evidence/cloud-run/readme-bronze.png)
+
 ## Silver
 
 `nb_silver` runs after `nb_bronze` in the same pipeline and writes typed tables to `lh_silver`. Each
@@ -294,6 +299,10 @@ claim lines and ADT events must reference existing encounters, claims and beds. 
 or cannot be evaluated fails the notebook, and with it the pipeline activity. On the full Silver all
 48 checks pass in 23 s. A fixture with one orphaned encounter fails the patient ↔ encounter check.
 How Soda runs on Runtime 2.0 is recorded in [ADR 0003](docs/adr/0003-soda-on-runtime-2.md).
+
+`nb_quality` in the Test workspace, over the `lh_silver` tables:
+
+![nb_quality notebook in Fabric](docs/evidence/cloud-run/readme-quality.png)
 
 ## ADT replay
 
