@@ -193,6 +193,11 @@ Locally `make bronze` stands in for the pipeline and the Dataflow, then imports 
 notebook file on Spark 4.1 + Delta 4.2 (Fabric Runtime 2.0). Bronze lands in
 `data/lh_bronze/Tables/`.
 
+Bronze in the cloud run: one Delta table per source, with `_run_id` and `_source_file` after the
+source columns:
+
+![lh_bronze tables and the billing_claim preview](docs/evidence/cloud-run/readme-bronze.png)
+
 ## Silver
 
 `nb_silver` runs after `nb_bronze` in the same pipeline and writes typed tables to `lh_silver`. Each
@@ -261,6 +266,12 @@ In Fabric, Entra groups join the roles
 ([`sql/fabric/security_members.sql`](sql/fabric/security_members.sql)). Locally, the `stand` tests
 create three SQL logins and query as each: one per role, and one with only `db_datareader`.
 
+In the cloud run, `analyst` (`gold_reader`) sees masked values and `phi.reader` sees clear ones
+(synthetic patients):
+
+![Masked PHI for the analyst](docs/evidence/cloud-run/phi-analyst-masked.png)
+![Clear PHI for the PHI reader](docs/evidence/cloud-run/phi-reader-clear.png)
+
 ### Metrics
 
 The eight metrics are defined in [`GLOSSARY.md`](GLOSSARY.md) and exposed as Gold views
@@ -289,6 +300,10 @@ or cannot be evaluated fails the notebook, and with it the pipeline activity. On
 48 checks pass in 23 s. A fixture with one orphaned encounter fails the patient ↔ encounter check.
 How Soda runs on Runtime 2.0 is recorded in [ADR 0003](docs/adr/0003-soda-on-runtime-2.md).
 
+`nb_quality` in the Test workspace, over the `lh_silver` tables:
+
+![nb_quality notebook in Fabric](docs/evidence/cloud-run/readme-quality.png)
+
 ## ADT replay
 
 `scripts/replay_adt.py` sends `data/sources/adt/events.csv` over the Event Hubs protocol in
@@ -310,6 +325,10 @@ free offer, three Fabric workspaces (Dev, Test, Prod) with their lakehouses, war
 eventhouse, Git integration for Dev, a deployment pipeline and an F2 capacity that is created and
 destroyed once. Defaults take the cheapest path: workspaces on the Fabric trial, F2 off. The owner
 applies it with `az login`; nothing secret is committed.
+
+The F2 capacity during its 12 minutes in the cloud run, assigned to no workspace:
+
+![F2 capacity created by Terraform](docs/evidence/cloud-run/f2-created.png)
 
 ## Semantic model and report
 
@@ -336,6 +355,15 @@ that every model column exists in Gold with a compatible type, that no PHI colum
 every metric has a measure and a visual, and that the RLS role exists. Measure values are compared
 with the U09 reference in the cloud run.
 
+The quality and economics pages (the occupancy page is under [Screenshots](#screenshots)):
+
+![Quality page of the report](docs/evidence/cloud-run/report-quality.png)
+![Economics page of the report](docs/evidence/cloud-run/report-economics.png)
+
+The same report for `clinic.boston` under RLS, Boston only:
+
+![Report seen by the Boston clinic user](docs/evidence/cloud-run/rls-clinic-boston.png)
+
 ## Eventhouse model
 
 `fabric/kqldb_beds.KQLDatabase/` is the KQL database under the `eh_beds` eventhouse, in Fabric's
@@ -350,6 +378,10 @@ read it.
 set (in order, late, duplicate, reversed) must give the same current state and occupancy. The
 emulator needs up to 4 GB, so it runs alone, never next to `make up`.
 
+The Eventstream in the cloud run, receiving the replay through its custom endpoint:
+
+![Eventstream with live ADT events](docs/evidence/cloud-run/eventstream-live.png)
+
 ## Deployment
 
 `.github/workflows/deploy.yml` deploys `fabric/` with
@@ -361,7 +393,10 @@ Environment values live in [`fabric/parameter.yml`](fabric/parameter.yml), which
 - connection IDs and the SharePoint site come from GitHub environment variables.
 
 Why fabric-cicd and not the deployment pipeline:
-[ADR 0004](docs/adr/0004-fabric-cicd-vs-deployment-pipelines.md).
+[ADR 0004](docs/adr/0004-fabric-cicd-vs-deployment-pipelines.md). For comparison, the cloud run
+also promoted one item Dev → Test through a deployment pipeline:
+
+![Deployment pipeline promotion of nb_quality](docs/evidence/cloud-run/deployment-pipeline-promotion.png)
 
 The workflow signs in as the deployer service principal through GitHub OIDC. No client secret
 exists anywhere. One-time owner setup, after `terraform apply` (U18):
@@ -414,6 +449,15 @@ does not accept a service principal for that job. Run it yourself:
 name, birth, phone or postal columns are PHI, that only `PhiReader` reads PHI, and that Terraform
 defines every role. The cloud behaviour is verified in U20.
 
+The OneLake security roles on `lh_silver`, as Terraform created them:
+
+![OneLake security roles DefaultReader and PhiReader](docs/evidence/cloud-run/onelake-roles.png)
+
+The ADR 0005 experiment: with a SQL security policy, a Direct Lake model falls back to DirectQuery
+([`fallback.md`](docs/evidence/cloud-run/fallback.md)):
+
+![Performance Analyzer showing DirectQuery](docs/evidence/cloud-run/fallback-perf-analyzer.png)
+
 ## Live bed map and alert
 
 [`fabric/rtd_beds.KQLDashboard/`](fabric/rtd_beds.KQLDashboard/) is the Real-Time Dashboard over
@@ -444,6 +488,10 @@ that every query names only objects in `DatabaseSchema.kql`, the Activator wirin
 threshold; `make kql-test` runs every dashboard and alert query and the loader on the emulator.
 How U20 measures event-to-dashboard latency: [`docs/runbook-cloud.md`](docs/runbook-cloud.md), step 9.
 
+The Activator history from the cloud run, with the rule firing once during the replay:
+
+![Activator history](docs/evidence/cloud-run/activator-history.png)
+
 ## Cloud run
 
 [`docs/runbook-cloud.md`](docs/runbook-cloud.md) is the owner's step-by-step for the single cloud
@@ -458,3 +506,20 @@ summarized in [Results of the cloud run](#results-of-the-cloud-run). Where the d
 `az login` token; neither source accepts a password or key. `tests/test_doc_links.py` (also
 `scripts/check_links.py`) checks that every relative link and image in this README and in `docs/`
 resolves.
+
+### Capacity and cost
+
+The Capacity Metrics app on the trial F4 (`FTL4`): each idle `eh_beds` Eventhouse consumed
+107,400 CU·s in one day ("EventHouse UpTime"), far more than the pipeline, Warehouse or notebooks.
+Analysis: [`capacity.md`](docs/evidence/cloud-run/capacity.md).
+
+![Capacity Metrics, items by CU and the Eventhouse operations](docs/evidence/cloud-run/capacity-timepoint.png)
+
+Background smoothing spreads work over 24 hours: a flat line at about 75%, peak 76.51%, nothing
+throttled.
+
+![Capacity Metrics, CU % over 14 days](docs/evidence/cloud-run/capacity-compute.png)
+
+Azure cost analysis after the run, below $0.01:
+
+![Azure cost analysis for November 2026](docs/evidence/cloud-run/cost-analysis-day0.png)
